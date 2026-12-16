@@ -1,0 +1,15 @@
+event_id,channel,txn_id,kind,cents,refund_of
+HL-01,ticketing,T1,sale,8000,
+HL-01,ticketing,T1,sale,8000,
+HL-01,ticketing,T2,sale,6000,
+HL-01,ticketing,R1,refund,2000,T1
+HL-01,concessions,C1,sale,1250,
+HL-01,concessions,C2,sale,500,
+HL-01,merchandise,M1,sale,3200,
+HL-01,merchandise,R1,refund,800,M1
+HL-02,ticketing,T1,sale,9000,
+HL-02,ticketing,T2,sale,5000,
+HL-02,ticketing,R1,refund,5000,T2
+HL-02,ticketing,R1,refund,5000,T2
+HL-02,concessions,C1,sale,950,
+HL-02,concessions,C2,sale,950,

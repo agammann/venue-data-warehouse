@@ -1,0 +1,7 @@
+arena:
+  target: local
+  outputs:
+    local:
+      type: duckdb
+      path: arena.duckdb
+      threads: 2

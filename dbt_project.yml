@@ -1,0 +1,9 @@
+name: arena
+version: '1.0'
+config-version: 2
+profile: arena
+models:
+  arena:
+    +materialized: table
+flags:
+  send_anonymous_usage_stats: false
