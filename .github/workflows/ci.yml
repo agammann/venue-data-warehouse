@@ -18,11 +18,16 @@ jobs:
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.11'
-      - name: Build with only the core dependencies
+      - name: Check published reports with DuckDB alone
+        run: |
+          python -m pip install "$(grep '^duckdb==' requirements.txt)"
+          python warehouse.py --check
+          python -m unittest -v test_warehouse
+      - name: Reconcile transaction fixtures with the core dependencies
         run: |
           python -m pip install -r requirements.txt
-          python demo.py
-          python -m unittest -v test_demo.DemoTest.test_report
+          python reconcile.py --input-dir unit_fixtures --output report.csv
+          python -m unittest -v test_reconcile.ReconcileTest.test_report
       - name: Check invalid inputs and export behavior
         run: |
           python -m pip install -r azure.txt

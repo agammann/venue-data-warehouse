@@ -1,94 +1,79 @@
-# Venue data warehouse for Harbor Lights Arena
+# Venue data warehouse
 
 [![Warehouse](https://github.com/agammann/venue-data-warehouse/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agammann/venue-data-warehouse/actions/workflows/ci.yml)
 
-**Should two concession purchases of $9.50 count twice?** At event HL-02 they should. They have different transaction IDs. A 5,000-cent refund arrived twice with the same ID and counts only once.
+Explore five years of Spokane Arena attendance and revenue, or [reconcile your own ticketing, concessions and merchandise exports](#reconcile-your-own-transactions). The public reports use figures from the [Spokane Public Facilities District](https://www.spokanepfd.org/documents/2015yer.pdf#page=25). The transaction workflow runs separately on files you provide.
 
-This dbt project reconciles ticketing, concessions, merchandise and loyalty activity for two fictional shows. The data is synthetic. DuckDB runs locally. You can build the report and run every test without an Azure account.
+## Read the reports
 
-## Build the report
+Open a CSV on GitHub to browse or download it. No installation or account is required.
 
-Use Python 3.11 with `venv` and Bash on Linux, macOS or Windows with WSL. On Windows, run the commands in your WSL terminal.
+| Report | What it answers |
+| --- | --- |
+| [Revenue by event type](reports/annual.csv) | Which categories gained or lost revenue and attendance from 2011 to 2015? |
+| [Concert revenue per admission](reports/concert_ranking.csv) | Which of the 16 concerts in 2015 earned the most for the venue relative to crowd size? |
+| [Reconciliation](reports/reconciliation.csv) | Where do the rows disagree with the published totals, and by how much? |
 
-If you prefer a [ZIP download](https://github.com/agammann/venue-data-warehouse/archive/refs/heads/main.zip), extract it and open a terminal in the folder containing this README. To get the same files with Git, run the following commands.
+**Concert revenue rose by $509,459 in 2015.** The arena reported $3,747,562 across all categories, up $588,355 from 2014. The largest changes were in concerts, family shows and sports.
+
+| Event type | 2014 revenue | 2015 revenue | Change | 2015 attendance | Revenue per admission |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Concerts | $593,101 | $1,102,560 | +$509,459 | 125,127 | $8.81 |
+| Family Shows | $465,368 | $819,574 | +$354,206 | 115,084 | $7.12 |
+| Sports | $586,665 | $271,750 | −$314,915 | 54,653 | $4.97 |
+
+The district lists hockey and football separately from Sports. Dollar amounts are historical venue revenue before the separate admission tax. They include rental income.
+
+Luke Bryan’s concert led in total venue revenue ($105,232 for 10,898 admissions). Volbeat led in **revenue per admission** ($16.79), with $46,197 in venue revenue and 2,751 admissions.
+
+The 16 [concert rows](data/spokane/concerts.csv) add to $1,102,562, which is $2 above the published subtotal. The warehouse preserves both figures. The [source notes](data/spokane/README.md) link each input to the original tables and explain the discrepancies.
+
+## Rebuild the public reports
+
+[Download the repository](https://github.com/agammann/venue-data-warehouse/archive/refs/heads/main.zip) or clone it. In the project root, use Python 3.11 in an active virtual environment. The public workflow only needs DuckDB.
 
 ```sh
-git clone https://github.com/agammann/venue-data-warehouse.git
-cd venue-data-warehouse
+python -m pip install duckdb==1.4.3
+python warehouse.py
+python warehouse.py --check
+python -m unittest -v test_warehouse
 ```
 
-Create an isolated environment and build the report from the repository root.
+The [runner](warehouse.py) reads the bundled [source tables](data/spokane), executes the [SQL queries](queries) and writes `spokane.duckdb` and the three [CSV reports](reports). Run `--check` on a clean checkout to detect missing or stale reports without rewriting them.
 
-```bash
-python3.11 -m venv .venv
-source .venv/bin/activate
+Open `spokane.duckdb` in DuckDB to query the saved `annual`, `concert_ranking` and `reconciliation` views. For example, this query finds the three categories with the largest year-over-year revenue changes in 2015.
+
+```sql
+SELECT event_type, revenue_usd, yoy_revenue_usd, usd_per_admission
+FROM annual
+WHERE year = 2015
+ORDER BY abs(yoy_revenue_usd) DESC
+LIMIT 3;
+```
+
+## Reconcile your own transactions
+
+Keep your files in a folder outside the repository. In that folder, fill in the [events](templates/events.csv) and [sales](templates/sales.csv) CSVs. Add [loyalty](templates/loyalty.csv) only if you have that data. See the [column definitions and validation rules](docs/inputs.md) before exporting from your ticketing or point-of-sale system. This workflow expects **integer US cents**. It never treats the Spokane figures as transactions.
+
+```sh
 python -m pip install -r requirements.txt
-python demo.py
+python reconcile.py --input-dir ../exports --output ../event_summary.csv
 ```
 
-[The runner](demo.py) builds six tables and runs ten SQL tests. Expect `PASS=16` in the dbt logs and two event rows in the CSV. Logs go to standard error.
+The [dbt models](models) produce one row per event, including events with no sales. You get net revenue by channel, the event total, distinct loyalty members and net points. Without the loyalty file the last two fields are blank. Use `--output` to preserve the previous CSV if a check fails. Without it the CSV goes to standard output and diagnostics go to standard error.
 
-## Check the result
+- A repeated transaction counts once. Two purchases with the same amount and different IDs both count.
+- [Refund checks](tests/refunds.sql) require an original sale in the same event and channel. Cumulative refunds cannot exceed that sale.
+- The [reconciliation test](tests/reconcile.sql) recomputes totals directly from the inputs. It catches differences even if a join multiplied otherwise valid rows.
 
-Sales are net USD cents. Members are distinct loyalty participants per event. Points are earned minus redeemed.
+The transaction database, logs and exports can contain private information. Keep them local. The public reports never need them.
 
-Event | Date | Ticketing | Concessions | Merchandise | Net | Members | Points
----|---|---:|---:|---:|---:|---:|---:
-HL-01 | 2026-06-01 | 12000 | 1750 | 2400 | 16150 | 2 | 120
-HL-02 | 2026-06-02 | 9000 | 1900 | 0 | 10900 | 1 | 90
+## Run the tests
 
-Together the shows net **$270.50**. At HL-02 the refund brings net ticket sales to 9,000 cents. Two separate 950-cent purchases add 1,900 cents. There were no merchandise sales.
+Run the full suite on Linux or macOS, or in WSL on Windows. The file replacement tests use symbolic links and replace an open file. Install the core dependencies in `requirements.txt` and run the following command from the repository root.
 
-## Save or refresh the report
-
-To save a local CSV, run this command from the project root.
-
-```bash
-python demo.py --output report.csv
-```
-
-The command stages a new file and replaces the destination only after the build and checks succeed. If validation fails, the previous report stays intact. The destination directory must already exist. Avoid redirecting output with `>` here because the shell can empty the existing file before Python starts.
-
-After editing a source CSV, **rerun the build**. The command `dbt test --profiles-dir .` checks the existing tables in `arena.duckdb`. It does not reload the CSVs. A failed build can leave partial tables, so fix the input and rebuild before querying them.
-
-## How the warehouse prevents double counting
-
-| Layer | What happens | Check |
-| --- | --- | --- |
-| [Bronze](models/bronze) | Read [sales](data/sales.csv), [loyalty activity](data/loyalty.csv) and the [calendar](data/events.csv) as text. | Reject malformed amounts and unknown events before reporting. |
-| [Silver](models/silver) | Drop exact repeats. Identify a sale by event, channel and transaction ID, and a loyalty activity by event and activity ID. | [Validate refunds](tests/refunds.sql) against the original sale. Reject conflicting IDs and excessive cumulative refunds. |
-| [Gold](models/gold/event_summary.sql) | Aggregate sales and loyalty separately before joining to the calendar. Each event gets one row, even with a missing channel. | [Recalculate totals](tests/reconcile.sql) directly from the source rows and compare in both directions. |
-
-At HL-01, ticket T1 contributes 8,000 cents once. Subtract a 2,000-cent refund and add 6,000 cents for T2. The 12,000-cent ticket total stays the same regardless of how many times a member earns points.
-
-This is a full rebuild for two shows. It assumes one writer and refunds in the same event and channel as the sale. Intentional changes to the example totals require updating [the expected rows](tests/fixture.sql) and [the CSV assertion](test_demo.py).
-
-## Test the failure cases
-
-After a successful build, keep the virtual environment active. Run `python -m unittest -v` for the core checks. With just the core dependencies, five tests pass and the Azure client test is skipped. To run all six, install the optional SDKs. No sign-in is needed.
-
-```bash
-python -m pip install -r azure.txt
+```sh
 python -m unittest -v
 ```
 
-The [input tests](test_inputs.py) run in temporary directories. They verify that a malformed header, invalid date or unexpected third event stops the export. They also check that a rejected batch leaves an existing report intact. [The export test](test_demo.py) checks the CSV bytes and Azure client settings. Expect the test suite to end with `OK`.
-
-### Optional storage emulator
-
-With Node.js 24 and npm available in the same shell, run the [Azurite](https://learn.microsoft.com/azure/storage/common/storage-use-azurite) integration test.
-
-```bash
-npm install --no-save --no-package-lock --ignore-scripts --no-audit --no-fund azurite@3.35.0
-python check_azurite.py
-```
-
-[The check](check_azurite.py) starts a temporary local emulator, uploads the report and reads it back. It then tries to replace the blob with different data. Expect `PASS: exact bytes, 409 BlobAlreadyExists, original intact`. The conflict is intentional. The check does not validate live Azure permissions.
-
-### Optional live export
-
-Run `python demo.py --upload ACCOUNT CONTAINER` **only if you intend to write to an existing Azure container**. Replace the two arguments with the account and container names. Use a private container and a [DefaultAzureCredential identity with write access](https://learn.microsoft.com/azure/storage/blobs/storage-blob-upload-python). The command sends only `gold/event_summary.csv` and fails if that blob already exists. If you also specify `--output`, the local save happens first. An upload error does not undo that save.
-
-## Related examples
-
-The [settlement pipeline](https://github.com/agammann/venue-airflow-pipeline) shows how to roll back a bad load. The [customer matching example](https://github.com/agammann/venue-identity-resolution) handles shared and conflicting contact details. Each example has its own synthetic inputs.
+The public tests check the district figures. The transaction tests use isolated test fixtures to exercise duplicates, refunds and failure cases that the public tables cannot show. The [GitHub workflow](.github/workflows/ci.yml) also checks the optional Azure export against a local emulator. For the upload settings and limitations, see [storage and export](docs/inputs.md#limits-and-storage).

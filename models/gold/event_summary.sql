@@ -16,8 +16,8 @@ select event_id, cast(event_date as date) as event_date,
     coalesce(concessions, 0) as concessions_cents,
     coalesce(merchandise, 0) as merchandise_cents,
     coalesce(net_cents, 0) as net_cents,
-    coalesce(members, 0) as members,
-    coalesce(points, 0) as points
+    case when has_loyalty then coalesce(members, 0) end as members,
+    case when has_loyalty then coalesce(points, 0) end as points
 from {{ ref('bronze_events') }}
 left join sales using (event_id)
 left join loyalty using (event_id)

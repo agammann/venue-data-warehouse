@@ -16,10 +16,12 @@ with raw as (
         {% endfor %}
         coalesce((select sum(amount) from signed s
                   where s.event_id = e.event_id), 0) as net_cents,
-        (select count(distinct member_id) from activity a
-         where a.event_id = e.event_id) as members,
-        coalesce((select sum(points::bigint) from activity a
-                  where a.event_id = e.event_id), 0) as points
+        case when e.has_loyalty then
+            (select count(distinct member_id) from activity a where a.event_id = e.event_id)
+        end as members,
+        case when e.has_loyalty then
+            coalesce((select sum(points::bigint) from activity a where a.event_id = e.event_id), 0)
+        end as points
     from {{ ref('bronze_events') }} e
 ), actual as (
     select * from {{ ref('event_summary') }}

@@ -1,4 +1,4 @@
-"""Exercise demo.upload against a temporary loopback-only Blob Storage emulator."""
+"""Exercise reconcile.upload against a temporary loopback-only Blob Storage emulator."""
 import base64
 import os
 import secrets
@@ -8,7 +8,7 @@ from unittest.mock import patch
 from azure.core.exceptions import ResourceExistsError
 from azure.storage.blob import BlobClient, ContainerClient
 
-import demo
+import reconcile
 
 # Explicit storage API supported by both the SDK and the emulator.
 API_VERSION = "2023-11-03"
@@ -16,7 +16,7 @@ API_VERSION = "2023-11-03"
 
 def verify(container, upload):
     name = "gold/event_summary.csv"
-    original = demo.report()
+    original = reconcile.report()
     upload(original)
     if container.download_blob(name).readall() != original:
         raise AssertionError("First download differs")
@@ -57,7 +57,7 @@ def check():
                 # Substitute only the endpoint and identity. The Azure SDK performs the I/O.
                 with patch("azure.identity.DefaultAzureCredential"), \
                      patch("azure.storage.blob.BlobClient", side_effect=local_client):
-                    demo.upload(account, name, payload)
+                    reconcile.upload(account, name, payload)
 
             with ContainerClient(url, name, credential=key, api_version=API_VERSION) as container:
                 container.create_container()

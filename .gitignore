@@ -7,3 +7,9 @@ dbt_packages/
 .user.yml
 report.csv
 node_modules/
+.venue-inputs-*/
+
+# Local venue data and exports
+/exports/
+/private/
+event_summary.csv
