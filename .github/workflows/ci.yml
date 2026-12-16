@@ -18,9 +18,15 @@ jobs:
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.11'
-      - run: python -m pip install -r requirements.txt -r azure.txt
-      - run: python demo.py
-      - run: python -m unittest -v
+      - name: Build with only the core dependencies
+        run: |
+          python -m pip install -r requirements.txt
+          python demo.py
+          python -m unittest -v test_demo.DemoTest.test_report
+      - name: Check invalid inputs and export behavior
+        run: |
+          python -m pip install -r azure.txt
+          python -m unittest -v
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '24'

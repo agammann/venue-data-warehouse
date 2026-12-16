@@ -1,9 +1,11 @@
 import argparse
 import csv
 import io
+from pathlib import Path
 import re
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
 
 import duckdb
 
@@ -42,13 +44,21 @@ def upload(account, container, payload):
 def main():
     parser = argparse.ArgumentParser(allow_abbrev=False)
     parser.add_argument("--upload", nargs=2, metavar=("ACCOUNT", "CONTAINER"))
+    parser.add_argument("--output", type=Path, metavar="PATH",
+                        help="Atomically replace PATH after checks instead of writing to stdout")
     args = parser.parse_args()
     subprocess.run(
         ["dbt", "build", "--profiles-dir", ".", "--no-version-check"],
         check=True, stdout=sys.stderr,
     )
     payload = report()
-    sys.stdout.buffer.write(payload)
+    if args.output:
+        with TemporaryDirectory(dir=args.output.parent) as folder:
+            staged = Path(folder) / "report.csv"
+            staged.write_bytes(payload)
+            staged.replace(args.output)
+    else:
+        sys.stdout.buffer.write(payload)
     if args.upload:
         upload(*args.upload, payload)
 

@@ -1,39 +1,57 @@
-# Harbor Lights Arena · Venue data warehouse
+# Venue data warehouse for Harbor Lights Arena
 
 [![Warehouse](https://github.com/agammann/venue-data-warehouse/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agammann/venue-data-warehouse/actions/workflows/ci.yml)
 
-**Should two identical $9.50 concession purchases count twice?** At event HL-02 they should. The purchases have different transaction IDs. A $50 refund, however, arrived twice with the same ID and must count once. This small dbt project shows how those decisions affect a venue’s nightly revenue.
+**Should two concession purchases of $9.50 count twice?** At event HL-02 they should. They have different transaction IDs. A 5,000-cent refund arrived twice with the same ID and counts only once.
 
-The included data is synthetic. The warehouse runs in DuckDB, with an optional Azure Blob Storage export. No cloud account is needed to run the example or tests.
+This dbt project reconciles ticketing, concessions, merchandise and loyalty activity for two fictional shows. The data is synthetic. DuckDB runs locally. You can build the report and run every test without an Azure account.
 
 ## Build the report
 
-Use Python 3.11 on Linux, macOS or Windows with WSL. Run commands from the project root after cloning or extracting the ZIP.
+Use Python 3.11 with `venv` and Bash on Linux, macOS or Windows with WSL. On Windows, run the commands in your WSL terminal.
 
-```bash
+If you prefer a [ZIP download](https://github.com/agammann/venue-data-warehouse/archive/refs/heads/main.zip), extract it and open a terminal in the folder containing this README. To get the same files with Git, run the following commands.
+
+```sh
 git clone https://github.com/agammann/venue-data-warehouse.git
 cd venue-data-warehouse
+```
+
+Create an isolated environment and build the report from the repository root.
+
+```bash
 python3.11 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
 python demo.py
 ```
 
-[The runner](demo.py) builds six tables and runs ten dbt tests before writing CSV to standard output. Save the report with `python demo.py > report.csv`. Build logs go to standard error. A failed check stops the export. Inspect the last build in `arena.duckdb` or run `dbt test --profiles-dir .` to retest it.
+[The runner](demo.py) builds six tables and runs ten SQL tests. Expect `PASS=16` in the dbt logs and two event rows in the CSV. Logs go to standard error.
 
-## Expected results
+## Check the result
 
-All money is net USD cents. Members are distinct loyalty participants per
-event. Points are earned minus redeemed.
+Sales are net USD cents. Members are distinct loyalty participants per event. Points are earned minus redeemed.
 
 Event | Date | Ticketing | Concessions | Merchandise | Net | Members | Points
 ---|---|---:|---:|---:|---:|---:|---:
 HL-01 | 2026-06-01 | 12000 | 1750 | 2400 | 16150 | 2 | 120
 HL-02 | 2026-06-02 | 9000 | 1900 | 0 | 10900 | 1 | 90
 
-Together the two shows net **$270.50**. At HL-02, tickets total $90 after the refund. The two concessions add $19. No merchandise was sold.
+Together the shows net **$270.50**. At HL-02 the refund brings net ticket sales to 9,000 cents. Two separate 950-cent purchases add 1,900 cents. There were no merchandise sales.
 
-## Why the counts hold up
+## Save or refresh the report
+
+To save a local CSV, run this command from the project root.
+
+```bash
+python demo.py --output report.csv
+```
+
+The command stages a new file and replaces the destination only after the build and checks succeed. If validation fails, the previous report stays intact. The destination directory must already exist. Avoid redirecting output with `>` here because the shell can empty the existing file before Python starts.
+
+After editing a source CSV, **rerun the build**. The command `dbt test --profiles-dir .` checks the existing tables in `arena.duckdb`. It does not reload the CSVs. A failed build can leave partial tables, so fix the input and rebuild before querying them.
+
+## How the warehouse prevents double counting
 
 | Layer | What happens | Check |
 | --- | --- | --- |
@@ -41,31 +59,35 @@ Together the two shows net **$270.50**. At HL-02, tickets total $90 after the re
 | [Silver](models/silver) | Drop exact repeats. Identify a sale by event, channel and transaction ID, and a loyalty activity by event and activity ID. | [Validate refunds](tests/refunds.sql) against the original sale. Reject conflicting IDs and excessive cumulative refunds. |
 | [Gold](models/gold/event_summary.sql) | Aggregate sales and loyalty separately before joining to the calendar. Each event gets one row, even with a missing channel. | [Recalculate totals](tests/reconcile.sql) directly from the source rows and compare in both directions. |
 
-For a concrete check, follow ticket T1 at HL-01. Its repeated 8,000-cent sale contributes 8,000 cents once. Subtract the 2,000-cent refund and add ticket T2 at 6,000 cents. The resulting 12,000 cents stays the same regardless of how many times a member earns points.
+At HL-01, ticket T1 contributes 8,000 cents once. Subtract a 2,000-cent refund and add 6,000 cents for T2. The 12,000-cent ticket total stays the same regardless of how many times a member earns points.
 
-## Test a bad batch and a duplicate export
+This is a full rebuild for two shows. It assumes one writer and refunds in the same event and channel as the sale. Intentional changes to the example totals require updating [the expected rows](tests/fixture.sql) and [the CSV assertion](test_demo.py).
 
-After building the report, install the optional Python dependencies and run the tests. The [bad batch test](test_inputs.py) changes a temporary copy of the data. It expects four named checks to fail and no CSV output. The [export test](test_demo.py) checks the exact CSV and Azure client settings.
+## Test the failure cases
+
+After a successful build, keep the virtual environment active. Run `python -m unittest -v` for the core checks. With just the core dependencies, five tests pass and the Azure client test is skipped. To run all six, install the optional SDKs. No sign-in is needed.
 
 ```bash
 python -m pip install -r azure.txt
 python -m unittest -v
 ```
 
-To exercise the Azure SDK over HTTP with [Azurite](https://learn.microsoft.com/azure/storage/common/storage-use-azurite), install Node.js 24 and run the same commands as CI.
+The [input tests](test_inputs.py) run in temporary directories. They verify that a malformed header, invalid date or unexpected third event stops the export. They also check that a rejected batch leaves an existing report intact. [The export test](test_demo.py) checks the CSV bytes and Azure client settings. Expect the test suite to end with `OK`.
+
+### Optional storage emulator
+
+With Node.js 24 and npm available in the same shell, run the [Azurite](https://learn.microsoft.com/azure/storage/common/storage-use-azurite) integration test.
 
 ```bash
 npm install --no-save --no-package-lock --ignore-scripts --no-audit --no-fund azurite@3.35.0
 python check_azurite.py
 ```
 
-[The integration check](check_azurite.py) starts an in-memory emulator on loopback, uploads the report, compares the downloaded bytes, then attempts to replace it with different data. Expect `409 BlobAlreadyExists` and the original bytes on the second read. This checks the storage behavior locally. It does not validate Azure permissions.
+[The check](check_azurite.py) starts a temporary local emulator, uploads the report and reads it back. It then tries to replace the blob with different data. Expect `PASS: exact bytes, 409 BlobAlreadyExists, original intact`. The conflict is intentional. The check does not validate live Azure permissions.
 
-## Optional live export and limits
+### Optional live export
 
-Only run `python demo.py --upload ACCOUNT CONTAINER` if you intend to write to an existing Azure container. Use a private container and a [DefaultAzureCredential identity with write access](https://learn.microsoft.com/azure/storage/blobs/storage-blob-upload-python). Only the aggregate `gold/event_summary.csv` is sent. An existing blob is never replaced.
-
-This is a full rebuild for two shows. It assumes one writer and same-event refunds. A failed build can leave partial tables, so fix the input and rebuild before querying them. When intentionally changing fixtures, update [the expected rows](tests/fixture.sql) and the CSV assertion in [test_demo.py](test_demo.py).
+Run `python demo.py --upload ACCOUNT CONTAINER` **only if you intend to write to an existing Azure container**. Replace the two arguments with the account and container names. Use a private container and a [DefaultAzureCredential identity with write access](https://learn.microsoft.com/azure/storage/blobs/storage-blob-upload-python). The command sends only `gold/event_summary.csv` and fails if that blob already exists. If you also specify `--output`, the local save happens first. An upload error does not undo that save.
 
 ## Related examples
 
