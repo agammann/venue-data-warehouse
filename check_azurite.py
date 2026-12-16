@@ -1,6 +1,7 @@
 """Exercise reconcile.upload against a temporary loopback-only Blob Storage emulator."""
 import base64
 import os
+from pathlib import Path
 import secrets
 import subprocess
 from unittest.mock import patch
@@ -16,12 +17,14 @@ API_VERSION = "2023-11-03"
 
 def verify(container, upload):
     name = "gold/event_summary.csv"
-    original = reconcile.report()
+    # Test transport with public bytes only, even if a private database is present.
+    reports = Path(__file__).resolve().parent / "reports"
+    original = (reports / "annual.csv").read_bytes()
     upload(original)
     if container.download_blob(name).readall() != original:
         raise AssertionError("First download differs")
     try:
-        upload(original + b"unexpected replacement")
+        upload((reports / "concert_ranking.csv").read_bytes())
     except ResourceExistsError as exc:
         if exc.status_code != 409 or exc.error_code != "BlobAlreadyExists":
             raise

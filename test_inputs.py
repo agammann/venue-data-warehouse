@@ -1,96 +1,70 @@
-import csv
-import io
+from contextlib import chdir
 import json
+from pathlib import Path
+import shutil
 import subprocess
 import sys
 
-from test_reconcile import ProjectTest
+import reconcile
+from test_reconcile import CALENDAR, HEADERS, ROOT, ProjectTest, revenue_lines
 
 
 class InputTest(ProjectTest):
     def assert_rejected(self, *checks, args=()):
         run = self.run_reconcile(*args)
-        self.assertNotEqual(run.returncode, 0)
         self.assertEqual(run.stdout, b"")
-        if checks:
-            results = json.loads((self.root / "target/run_results.json").read_text())
-            failed = {r["unique_id"].split(".")[2]: r["failures"]
-                      for r in results["results"] if r["status"] == "fail"}
-            self.assertTrue(set(checks) <= failed.keys(), run.stderr.decode())
-            return failed
-        self.assertIn(b"error:", run.stderr)
-
-    def report_rows(self):
-        run = self.run_reconcile()
-        self.assertEqual(run.returncode, 0, run.stderr.decode())
-        return list(csv.reader(io.StringIO(run.stdout.decode())))[1:]
+        if not checks:
+            self.assertEqual(run.returncode, 2, run.stderr.decode())
+            self.assertIn(b"error:", run.stderr)
+            return
+        self.assertEqual(run.returncode, 1, run.stderr.decode())
+        results = json.loads((self.root / "target/run_results.json").read_text())
+        failed = {r["unique_id"].split(".")[2]: r["failures"]
+                  for r in results["results"] if r["status"] == "fail"}
+        self.assertTrue(set(checks) <= failed.keys(), run.stderr.decode())
+        return failed
 
     def test_input_required(self):
         run = subprocess.run([sys.executable, "reconcile.py"], cwd=self.root, capture_output=True)
         self.assertEqual(run.returncode, 2)
         self.assertIn(b"--input-dir", run.stderr)
 
-    def test_new_events(self):
-        (self.inputs / "events.csv").write_text(
-            'event_id,event_date\n001,2025-03-01\n1,2025-03-01\n'
-            '"Show, A",2025-03-02\n"show, A",2025-03-03\n'
-        )
-        (self.inputs / "sales.csv").write_text(
-            'event_id,channel,txn_id,kind,cents,refund_of\n'
-            '001,ticketing,01,sale,800,\n001,ticketing,1,sale,800,\n'
-            '"show, A",merchandise,t-1.a,sale,450,\n'
-            '"show, A",merchandise,R/1,refund,50,t-1.a\n'
-            '"show, A",merchandise,R/1,refund,50,t-1.a\n'
-        )
-        (self.inputs / "loyalty.csv").write_text(
-            'event_id,activity_id,member_id,points\n'
-            '001,a-1,m:1,15\n001,A-1,M:1,-15\n001,A-1,M:1,-15\n'
-        )
-        self.assertEqual(self.report_rows(), [
-            ["001", "2025-03-01", "1600", "0", "0", "1600", "2", "0"],
-            ["1", "2025-03-01", "0", "0", "0", "0", "0", "0"],
-            ["Show, A", "2025-03-02", "0", "0", "0", "0", "0", "0"],
-            ["show, A", "2025-03-03", "0", "0", "400", "400", "0", "0"],
+    def test_invalid_fields(self):
+        name, date = CALENDAR[0]
+        self.write_csv("events", [
+            *CALENDAR[2:-1], CALENDAR[2], (" " + name, date), ("", date),
+            (name, date[:-2] + "00"), (CALENDAR[1][0], ""),
         ])
+        line = revenue_lines()[0]
+        bad = [
+            dict(event_id=CALENDAR[-1][0]), dict(txn_id=""), dict(txn_id=line["txn_id"] + "\t"),
+            dict(kind="refund", refund_of=""), dict(kind="refund", refund_of=line["txn_id"] + " "),
+            dict(refund_of=line["txn_id"]), dict(channel=""), dict(kind=""),
+        ]
+        cents = line["cents"]
+        bad.extend(dict(cents=value) for value in
+                   ("", "0", "-" + cents, "+" + cents, "0" + cents, cents + ".5", cents * 4))
+        self.write_lines([line | change for change in bad])
+        failed = self.assert_rejected("events", "sales_input")
+        self.assertEqual(failed["events"], 5)
+        self.assertEqual(failed["sales_input"], len(bad))
 
-    def test_optional_loyalty(self):
-        loyalty = self.inputs / "loyalty.csv"
-        header = loyalty.read_text().splitlines()[0]
-        self.assertEqual(self.report_rows()[0][-2:], ["2", "120"])
-        loyalty.unlink()
-        rows = self.report_rows()
-        self.assertEqual([r[-3:] for r in rows], [["16150", "", ""], ["10900", "", ""]])
-        loyalty.write_text(header + "\n")
-        self.assertEqual([r[-2:] for r in self.report_rows()], [["0", "0"], ["0", "0"]])
-
-    def test_reject_bad_batch(self):
-        with (self.inputs / "sales.csv").open("a") as f:
-            print("HL-01,ticketing,T1,sale,7000,", file=f)
-            print("HL-02,ticketing,R2,refund,1,T2", file=f)  # Cumulative over-refund.
-            print("HL-01,concessions,R3,refund,1,T1", file=f)  # Wrong channel.
-            print("HL-01,concessions,C3,sale,1.5,", file=f)
-            print("unknown,concessions,C4,sale,1,", file=f)
-        with (self.inputs / "loyalty.csv").open("a") as f:
-            print("HL-99,A4,L1,40", file=f)
-            print("HL-01,A1,L1,10", file=f)
-        failed = self.assert_rejected("sales_grain", "refunds", "sales_input",
-                                      "loyalty_input", "loyalty_grain")
-        self.assertEqual(failed["refunds"], 2)
-        self.assertEqual(failed["sales_input"], 2)
-
-    def test_bad_ids_and_duplicate_event(self):
-        with (self.inputs / "events.csv").open("a") as f:
-            print("HL-01,2026-06-01", file=f)
-            print(" padded,2026-06-02", file=f)
-        with (self.inputs / "sales.csv").open("a") as f:
-            print("HL-01,ticketing,,sale,100,", file=f)
-            print("HL-01,ticketing,R3,refund,1,T1 ", file=f)
-        with (self.inputs / "loyalty.csv").open("a") as f:
-            print("HL-01,B\t1,L1,10", file=f)
-            print("HL-01,B2,L\x7f1,10", file=f)
-        failed = self.assert_rejected("events", "sales_input", "loyalty_input")
-        for check in ("events", "sales_input", "loyalty_input"):
-            self.assertEqual(failed[check], 2)
+    def test_conflicting_key_and_refunds(self):
+        # Corrupt copies only. No refunds are inferred from the source.
+        food, merch, other, original, third, _, sale, conflict = revenue_lines()[:8]
+        self.assertGreater(int(merch["cents"]), int(food["cents"]))
+        self.assertLess(max(int(other["cents"]), int(third["cents"])), int(original["cents"]))
+        self.write_lines([
+            food, dict(merch, kind="refund", channel=food["channel"], refund_of=food["txn_id"]),
+            original,
+            dict(other, kind="refund", refund_of=original["txn_id"]),  # Wrong channel.
+            dict(third, kind="refund", channel=original["channel"],
+                 refund_of=original["txn_id"]),  # Wrong event.
+            sale, dict(sale, cents=conflict["cents"]),
+        ])
+        failed = self.assert_rejected("sales_grain", "source_keys", "refunds")
+        self.assertEqual(failed["sales_grain"], 1)
+        self.assertEqual(failed["refunds"], 3)
 
     def test_missing_required_files(self):
         for name in ("events.csv", "sales.csv"):
@@ -102,63 +76,90 @@ class InputTest(ProjectTest):
                 path.write_bytes(original)
 
     def test_malformed_csv(self):
-        for name, contents in [
-            ("events", "event_date,event_id\n"),
-            ("events", "event_id,event_date,extra\n"),
-            ("sales", "junk\nevent_id,channel,txn_id,kind,cents,refund_of\n"),
-            ("sales", "event_id,channel,txn_id,kind,cents,refund_of\nE,ticketing,T,sale,1\n"),
-            ("loyalty", "event_id,activity_id,activity_id,points\n"),
-            ("loyalty", ""),
+        events, sales, loyalty = (HEADERS[k] for k in ("events", "sales", "loyalty"))
+        line = revenue_lines()[0]
+        for name, header, rows in [
+            ("events", events[::-1], []),
+            ("events", events + events[:1], []),
+            ("events", events, [CALENDAR[0][:1]]),
+            ("sales", events, [sales]),
+            ("sales", sales, [[line[key] for key in sales[:-1]]]),
+            ("loyalty", loyalty[:2] + loyalty[1:2] + loyalty[3:], []),
+            ("loyalty", [], []),
         ]:
-            with self.subTest(contents=contents):
+            with self.subTest(name=name, header=header):
                 path = self.inputs / f"{name}.csv"
-                original = path.read_bytes()
-                path.write_text(contents)
-                self.assert_rejected()
-                path.write_bytes(original)
+                original = path.read_bytes() if path.exists() else None
+                self.write_csv(name, rows, header)
+                with self.assertRaisesRegex(ValueError, name + ".csv"):
+                    reconcile.stage_inputs(self.inputs, self.root)
+                if original is None:
+                    path.unlink()
+                else:
+                    path.write_bytes(original)
 
     def test_output_collision(self):
-        events = self.inputs / "events.csv"
-        alias = self.root / "alias.csv"
-        alias.symlink_to(events)
-        link = self.root / "link.csv"
-        link.hardlink_to(events)
-        loyalty = self.inputs / "loyalty.csv"
-        loyalty.unlink()
-        for path in (events, self.inputs / "sales.csv", loyalty, alias, link):
-            with self.subTest(path=path):
-                self.assert_rejected(args=("--output", path))
-        self.assertFalse(loyalty.exists())
+        self.assert_rejected(args=("--output", self.inputs / "loyalty.csv"))
+        with chdir(self.root):
+            def reject(path):
+                with self.subTest(path=path), self.assertRaisesRegex(ValueError, "--output"):
+                    reconcile.check_output(self.inputs, path)
 
-    def test_empty_calendar_preserves_report(self):
-        # With no activity, only the calendar check can reject an empty batch.
-        for name in ("sales.csv", "loyalty.csv"):
-            source = self.inputs / name
-            source.write_text(source.read_text().splitlines()[0] + "\n")
+            reconcile.check_output(self.inputs, None)
+            reconcile.check_output(self.inputs, Path("report.csv"))
+            reconcile.check_output(self.inputs, Path("reports-backup/report.csv"))
+            for name in HEADERS:
+                reject(self.inputs / f"{name}.csv")
+            self.assertFalse((self.inputs / "loyalty.csv").exists())
+            files = [self.inputs / "events.csv", self.inputs / "sales.csv"]
+            for db in ("arena.duckdb", "spokane.duckdb"):
+                for path in (Path(db), Path(db + ".wal")):
+                    reject(path)
+                    path.touch()
+                    files.append(path)
+
+            for source in ("data/spokane/concerts.csv", "reports/annual.csv", "templates/events.csv"):
+                tree = Path(source).parts[0]
+                nested = Path(tree) / "sub" / "nested"
+                nested.mkdir(parents=True)
+                files.append(Path(shutil.copy(ROOT / source, nested)))
+                alias = Path(tree + "-alias")
+                alias.symlink_to(nested)
+                reject(Path(tree))
+                reject(nested / "new.csv")
+                reject(alias / ".." / "new.csv")
+                (nested / "out.csv").symlink_to(self.root / "report.csv")
+                reject(alias / "out.csv")
+
+            for index, path in enumerate(files):
+                alias = Path(f"alias-{index}")
+                alias.symlink_to(path)
+                link = Path(f"link-{index}")
+                link.hardlink_to(path)
+                for output in (path, alias, link):
+                    reject(output)
+
+    def test_atomic_export(self):
+        self.write_csv("loyalty")
         path = self.root / "report.csv"
-        run = self.run_reconcile("--output", path)
-        self.assertEqual(run.returncode, 0, run.stderr.decode())
+        previous = (ROOT / "reports/concert_ranking.csv").read_bytes()
+        path.write_bytes(previous)
+        with path.open("rb") as old:
+            run = self.run_reconcile("--output", path.name)
+            self.assertEqual(run.returncode, 0, run.stderr.decode())
+            self.assertEqual(run.stdout, b"")
+            self.assertEqual(old.read(), previous)
         good = path.read_bytes()
-        self.assertIn(b"HL-01,2026-06-01,0,0,0,0,0,0", good)
+        self.assert_report(good, with_lines=False, loyalty=("0", "0"))
 
-        for contents in ("", "event_id,event_date\n"):
+        events = self.inputs / "events.csv"
+        for contents in ("", ",".join(HEADERS["events"]) + "\n"):
             with self.subTest(contents=contents):
-                (self.inputs / "events.csv").write_text(contents)
+                events.write_text(contents)
                 self.assert_rejected(args=("--output", path))
                 self.assertEqual(path.read_bytes(), good)
 
-    def test_atomic_export(self):
-        path = self.root / "report.csv"
-        path.write_bytes(b"old")
-        with path.open("rb") as old:
-            run = self.run_reconcile("--output", path)
-            self.assertEqual(run.returncode, 0, run.stderr.decode())
-            self.assertEqual(run.stdout, b"")
-            self.assertEqual(old.read(), b"old")
-        good = path.read_bytes()
-        self.assertIn(b"HL-01,2026-06-01,12000", good)
-
-        events = self.inputs / "events.csv"
-        events.write_text(events.read_text().replace("06-01", "06-01junk"))
+        name, date = CALENDAR[0]
+        self.write_csv("events", [(name, date + "junk"), *CALENDAR[1:]])
         self.assert_rejected("events", args=("--output", path))
         self.assertEqual(path.read_bytes(), good)

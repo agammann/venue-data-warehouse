@@ -19,15 +19,31 @@ HEADERS = {
 
 
 def check_output(input_dir, output):
+    import os
+
     if output is None:
         return
-    protected = [input_dir / f"{name}.csv" for name in HEADERS]
-    protected.extend([Path("arena.duckdb"), Path("arena.duckdb.wal")])
+
+    # Check both the entry replaced by rename and the target of any final link.
     destination = output.resolve()
+    paths = {Path(os.path.abspath(output)), output.parent.resolve() / output.name, destination}
+    exists = output.exists()
+    protected = [input_dir / f"{name}.csv" for name in HEADERS]
+    for root in {Path.cwd(), Path(__file__).resolve().parent}:
+        for db in ("arena.duckdb", "spokane.duckdb"):
+            protected.extend([root / db, root / (db + ".wal")])
+        for name in ("data", "reports", "templates"):
+            tree = root / name
+            for base in (tree, tree.resolve()):
+                if any(path.is_relative_to(base) for path in paths):
+                    raise ValueError(f"--output is reserved under {tree}")
+            if exists:
+                for path in tree.rglob("*"):
+                    if path.is_file() and output.samefile(path):
+                        raise ValueError(f"--output would overwrite {path}")
+
     for path in protected:
-        if destination == path.resolve() or (
-            output.exists() and path.exists() and output.samefile(path)
-        ):
+        if path.resolve() in paths or (exists and path.exists() and output.samefile(path)):
             raise ValueError(f"--output would overwrite {path}")
 
 

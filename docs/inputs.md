@@ -10,7 +10,9 @@ Each invocation rebuilds six tables in `arena.duckdb` and runs nine dbt tests.
 The first command after installation prints UTF-8 CSV to stdout. dbt logs go
 to stderr. Use `--output` to replace a file atomically after validation. Its
 parent directory must exist. Shell redirection can truncate a file before the
-build starts. Keep the three input filenames reserved even when loyalty is absent.
+build starts. The runner reserves the three input paths even when loyalty is absent.
+Keep private output outside the repository. The runner rejects destinations in
+`data/`, `reports/` and `templates/`, as well as its database files.
 
 ## CSV contract
 
@@ -67,14 +69,19 @@ Azure is opt-in. Install `azure.txt` with pip and append
 using [DefaultAzureCredential](https://learn.microsoft.com/azure/storage/blobs/storage-blob-upload-python). A local save happens first. The upload refuses
 to overwrite `gold/event_summary.csv`. An upload failure leaves the save intact.
 
-Run `python -m unittest -v` from the root. Tests build synthetic fixtures in
-temporary projects. For the optional loopback Azurite check, use a fresh
-checkout with Node.js 24 and npm. The commands below replace `arena.duckdb`
-with test data and check that the local emulator rejects a second upload.
+Run `python -m unittest -v` from the root. The tests run dbt in temporary
+projects. The amount checks use the [published concert table](../data/spokane/README.md).
+They convert concessions and merchandise dollars to cents, using the concert
+name and source column to identify each line. These are event-level amounts.
+The tests cannot establish how many purchases or loyalty members were present.
+
+For the optional loopback Azurite check, use Node.js 24 and npm. This test sends
+two different public report files to the same local blob and verifies that
+the second upload fails without changing the original. It does not read your
+transaction database or require an Azure account.
 
 ```sh
 python -m pip install -r azure.txt
 npm install --no-save --no-package-lock --ignore-scripts --no-audit --no-fund azurite@3.35.0
-python reconcile.py --input-dir unit_fixtures --output report.csv
 python check_azurite.py
 ```

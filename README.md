@@ -76,4 +76,4 @@ Run the full suite on Linux or macOS, or in WSL on Windows. The file replacement
 python -m unittest -v
 ```
 
-The public tests check the district figures. The transaction tests use isolated test fixtures to exercise duplicates, refunds and failure cases that the public tables cannot show. The [GitHub workflow](.github/workflows/ci.yml) also checks the optional Azure export against a local emulator. For the upload settings and limitations, see [storage and export](docs/inputs.md#limits-and-storage).
+The public tests check the district figures. The dbt tests use temporary copies of [published concert revenue lines](data/spokane/concerts.csv) to check arithmetic. They also test duplicate inputs, invalid refund references and missing loyalty data. No customer records are included. The [GitHub workflow](.github/workflows/ci.yml) also checks the optional Azure export against a local emulator. For the upload settings and limitations, see [storage and export](docs/inputs.md#limits-and-storage).
