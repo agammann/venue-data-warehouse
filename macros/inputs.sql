@@ -11,5 +11,5 @@
 {% endmacro %}
 
 {% macro valid_id(column) %}
-    ({{ column }} <> '' and not regexp_matches({{ column }}, '^\p{Z}|\p{Z}$|\p{Cc}'))
+    ({{ column }} <> '' and not regexp_matches({{ column }}, '^\p{Z}|\p{Z}$|\p{Cc}|\p{Cf}'))
 {% endmacro %}

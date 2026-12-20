@@ -30,9 +30,10 @@ A header alone is valid for `sales.csv` and `loyalty.csv` and means zero records
 
 IDs are case-sensitive text. Leading zeroes, punctuation and internal spaces
 are significant. Empty IDs, leading or trailing whitespace and control characters
-are invalid. Reference events by their exact ID in both activity files.
+are invalid. IDs and refund references cannot contain Unicode format characters
+(category `Cf`), including zero-width spaces. Reference events by their exact ID in both activity files.
 
-- Supply one calendar row per event with a valid `YYYY-MM-DD` date. Events
+- Supply one calendar row per event with a valid `YYYY-MM-DD` date (years 0001–9999). Events
   can share a date and can have no activity.
 - Use `ticketing`, `concessions` or `merchandise` as the channel. A `sale`
   leaves `refund_of` empty (keep the final comma). A `refund` has its own

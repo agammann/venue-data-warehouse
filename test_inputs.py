@@ -29,11 +29,29 @@ class InputTest(ProjectTest):
         self.assertEqual(run.returncode, 2)
         self.assertIn(b"--input-dir", run.stderr)
 
+    def test_format_characters_in_identifiers(self):
+        sale = revenue_lines()[0]
+        self.write_lines([sale, dict(sale, txn_id=sale["txn_id"] + "\u200b")])
+        self.assert_rejected()
+        self.write_csv("sales")
+        for name, fields in [
+            ("events", ("event_id",)),
+            ("sales", ("event_id", "txn_id", "refund_of")),
+            ("loyalty", ("event_id", "activity_id", "member_id")),
+        ]:
+            for field in fields:
+                with self.subTest(name=name, field=field):
+                    row = ["a\u2060b" if k == field else "x" for k in HEADERS[name]]
+                    self.write_csv(name, [row])
+                    with self.assertRaisesRegex(ValueError, field):
+                        reconcile.stage_inputs(self.inputs, self.root)
+            self.write_csv(name, CALENDAR if name == "events" else [])
+
     def test_invalid_fields(self):
         name, date = CALENDAR[0]
         self.write_csv("events", [
             *CALENDAR[2:-1], CALENDAR[2], (" " + name, date), ("", date),
-            (name, date[:-2] + "00"), (CALENDAR[1][0], ""),
+            (name, date[:-2] + "00"), (CALENDAR[1][0], ""), ("year-zero", "0000-01-01"),
         ])
         line = revenue_lines()[0]
         bad = [
@@ -46,7 +64,7 @@ class InputTest(ProjectTest):
                    ("", "0", "-" + cents, "+" + cents, "0" + cents, cents + ".5", cents * 4))
         self.write_lines([line | change for change in bad])
         failed = self.assert_rejected("events", "sales_input")
-        self.assertEqual(failed["events"], 5)
+        self.assertEqual(failed["events"], 6)
         self.assertEqual(failed["sales_input"], len(bad))
 
     def test_conflicting_key_and_refunds(self):

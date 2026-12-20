@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import unicodedata
 from tempfile import TemporaryDirectory
 
 import duckdb
@@ -68,6 +69,10 @@ def stage_inputs(input_dir, folder):
                 for row in reader:
                     if len(row) != len(header):
                         raise ValueError(f"{path} line {reader.line_num} needs {len(header)} fields")
+                    for field, value in zip(header, row):
+                        if field.endswith("_id") or field == "refund_of":
+                            if any(unicodedata.category(c) == "Cf" for c in value):
+                                raise ValueError(f"{path} line {reader.line_num} invalid {field}")
                     writer.writerow(row)
                     has_rows = True
                 if name == "events" and not has_rows:
