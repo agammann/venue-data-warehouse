@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Venue data warehouse · Spokane Arena</title>
+<style>
+* {box-sizing:border-box}
+:root {--blue:#203ebe; --ink:#131e3c; --muted:#4a5971; --line:#ccd2dc}
+body {margin:0; font:16px/1.48 "Helvetica Neue",Arial,sans-serif; font-variant-numeric:tabular-nums; background:#faf9f5; color:var(--ink)}
+main,header,footer {width:min(1140px,92%); margin:auto}
+header,.between,.filters,footer {display:flex; align-items:center; justify-content:space-between; gap:14px}
+header {padding:21px 0; border-bottom:1px solid var(--ink)}
+header b {display:flex; align-items:center; gap:11px; letter-spacing:-.025em; font-size:18px}
+a {color:var(--blue); text-underline-offset:4px; font-weight:bold}
+h1,h2,p {margin:0}
+h1,h2 {font-family:Georgia,serif; font-weight:normal; line-height:1.1; letter-spacing:-.045em}
+h1 {font-size:clamp(41px,5vw,66px)}
+h2 {font-size:34px}
+.heading {margin:34px 0 22px}
+.eyebrow {font-size:14px; letter-spacing:.1em; font-weight:bold; text-transform:uppercase; color:var(--blue); margin-bottom:6px}
+button,select {font:inherit; color:inherit; background:transparent; border:1px solid #8790a3; border-radius:5px; cursor:pointer; padding:9px 15px; min-height:44px}
+button {font-weight:bold; font-size:15px}
+button:hover,select:hover {background:#e7ebfa}
+:focus-visible {outline:3px solid #c64800; outline-offset:3px}
+.filters {margin-bottom:24px; gap:22px; justify-content:start; align-items:end}
+label {font-weight:bold; font-size:14px; display:block}
+select {display:block; background:white; font-size:16px; font-weight:400; min-width:120px; margin-top:4px; width:100%}
+label:first-child {width:260px}
+.metrics {display:flex; border:1px solid #8790a3; border-radius:6px; margin-left:auto}
+.metrics button {border:none; border-radius:4px; padding:8px 18px}
+.metrics [aria-pressed=true] {color:white; background:var(--ink)}
+.layout {display:grid; grid-template-columns:1.3fr 1fr; gap:34px; align-items:start}
+.chart {background:var(--blue); color:white; border-radius:8px; padding:28px 32px 19px; min-width:0}
+#caption {font-weight:bold; font-size:16px}
+#change {font-weight:600; font-size:clamp(46px,5vw,68px); line-height:1.2; letter-spacing:-.055em; margin:5px 0}
+#comparison {color:#eef3ff}
+#plot {height:215px; margin-top:25px; display:flex; justify-content:space-around; background:linear-gradient(#ffffff36 1px,transparent 1px) 0 0/100% calc((100% - 36px)/4)}
+#plot button {width:19%; padding:0; border:none; display:flex; flex-direction:column; justify-content:end; align-items:center; gap:6px; color:#eef3ff; font-weight:400; font-size:14px}
+#plot button:hover {background:#ffffff17}
+#plot button:focus-visible {outline-color:#ffe188}
+.bar {width:61%; background:#9dacf4; display:block; border-radius:3px 3px 0 0}
+#plot .prior .bar {background:repeating-linear-gradient(-45deg,#c8d2ff 0 3px,transparent 3px 6px); border:1px solid #c8d2ff}
+#plot [aria-pressed=true] {font-weight:bold; color:white}
+#plot [aria-pressed=true] .bar {background:white}
+.year {height:30px; line-height:30px}
+.hint {display:flex; justify-content:space-between; padding-top:12px; border-top:1px solid #ffffff55; font-size:14px; gap:6px; color:#fff}
+.hint span:last-child::before {content:""; display:inline-block; width:13px; height:13px; margin-right:6px; vertical-align:-1px; background:repeating-linear-gradient(-45deg,white 0 2px,transparent 2px 4px)}
+aside {min-width:0}
+aside h2 {margin:8px 0 19px}
+table {border-collapse:collapse; width:100%; text-align:right; font-size:16px}
+th,td {padding:13px 6px; border-bottom:1px solid var(--line)}
+th:first-child {text-align:left}
+thead th {font-size:14px; color:var(--muted); border-block:1px solid var(--ink)}
+tbody th {font-weight:500}
+.active {background:#e3e8ff; color:#182f97}
+.active th,.active td {font-weight:bold}
+#share {margin:19px 0 7px; font-weight:bold}
+.track {background:#dce0e9; height:8px; margin-bottom:19px}
+#fill {background:var(--blue); height:100%}
+.notes {color:var(--muted)}
+.source {margin-top:34px; padding:22px 0; border-block:1px solid var(--ink); display:grid; grid-template-columns:1fr 1fr; gap:34px}
+footer {padding:18px 0 30px; justify-content:start; flex-wrap:wrap; gap:10px 24px; font-size:14px}
+@media(max-width:1040px) {
+  .layout {grid-template-columns:1fr 1fr; gap:20px}
+  .chart {padding:24px 18px 16px}
+  .v {display:none}
+  .filters {gap:12px}
+  .metrics button {padding-inline:12px}
+}
+@media(max-width:900px) {
+  .layout,.source {grid-template-columns:1fr}
+  .filters {flex-wrap:wrap}
+  label:first-child {flex:1; min-width:0}
+  .metrics {width:100%; margin:0}
+  .metrics button {flex:auto}
+  .source {gap:16px}
+}
+@media(max-width:520px) {
+  header {padding:15px 0; font-size:14px}
+  header b {font-size:16px; gap:8px}
+  .heading {margin:21px 0 14px; align-items:end}
+  .heading button {padding:8px 12px}
+  h1 {font-size:38px}
+  .eyebrow {letter-spacing:.05em}
+  .filters {margin-bottom:16px}
+  select {min-width:0; padding:8px}
+  label:nth-child(2) {width:95px}
+  .metrics button {font-size:14px; padding:7px 3px}
+  .chart {padding:18px 16px 12px}
+  #plot {height:166px; margin-top:14px}
+  #comparison {font-size:15px}
+  h2 {font-size:28px}
+  th,td {padding:12px 3px; font-size:14px}
+  aside h2 {margin:2px 0 12px}
+}
+@media(max-width:420px) {
+  table,tbody,tr {display:block}
+  thead {position:absolute; clip-path:inset(100%)}
+  tr {display:grid; grid-template-columns:repeat(3,1fr); border-bottom:1px solid var(--line); padding:7px}
+  th,td {padding:2px 0; border:none; font-size:16px}
+  tbody th {grid-column:span 3}
+  td:first-of-type {text-align:left}
+  td::before {content:attr(data-label); display:block; font-size:14px; font-weight:normal; color:#495578}
+}
+@media(max-width:360px) {
+  .hint {display:block}
+  .hint span {display:block}
+  td {font-size:14px}
+  h1 {font-size:32px}
+}
+</style>
+<header><b>
+<svg width="32" height="28" viewBox="0 0 32 28" fill="#203ebe" aria-hidden="true">
+  <path d="M0 28V15l6-3v16zm9 0V8l6-3v23zm9 0V11l6-3v20zm9 0V3l5-3v28z"/>
+</svg>Venue data warehouse</b><a href="https://github.com/agammann/venue-data-warehouse">GitHub</a></header>
+<main>
+  <div class="between heading">
+    <div><div class="eyebrow">Annual report · 2011–2015</div><h1>Spokane Arena</h1></div>
+    <button id="reset">Reset</button>
+  </div>
+  <div class="filters">
+    <label>Event category<select id="category"></select></label>
+    <label>Year<select id="year"></select></label>
+    <div class="metrics" role="group" aria-label="Chart metric">
+      <button>Revenue</button><button>Admissions</button><button>USD / admission</button>
+    </div>
+  </div>
+  <div class="layout">
+    <section class="chart" aria-label="Five-year comparison">
+      <div aria-live="polite" aria-atomic="true">
+        <div id="caption"></div>
+        <div id="change"></div>
+        <p id="comparison"></p>
+      </div>
+      <div id="plot" role="group" aria-label="Select a year by its bar"></div>
+      <div class="hint"><span>Select a bar to compare</span><span id="legend">Previous year</span></div>
+    </section>
+    <aside>
+      <h2 id="tableTitle"></h2>
+      <table aria-labelledby="tableTitle">
+        <thead><tr><th>Measure</th><th id="previous"></th><th id="current"></th><th>Change</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+      <p id="share"></p>
+      <div class="track"><div id="fill"></div></div>
+      <p class="notes" id="audit"></p>
+    </aside>
+  </div>
+  <section class="source">
+    <div><div class="eyebrow">Source</div>
+      <p>Spokane Public Facilities District, 2015 Year End Report, page 44. This offline snapshot covers 35 category rows and five published totals. Sports excludes hockey and football.</p>
+    </div>
+    <div><div class="eyebrow">Units</div>
+      <p>Revenue in historical USD includes rent and excludes admission tax. Repeat visits count. The per-admission change compares the two rounded rates in the report. It does not measure individual spending.</p>
+    </div>
+  </section>
+</main>
+<footer>
+  <a href="https://github.com/agammann/venue-data-warehouse/blob/42820fe10e91cb6039bbf506dde447f68047b2d4/reports/annual.csv">Annual CSV</a>
+  <a href="https://github.com/agammann/venue-data-warehouse/blob/42820fe10e91cb6039bbf506dde447f68047b2d4/reports/reconciliation.csv">Reconciliation CSV</a>
+  <a href="https://github.com/agammann/venue-data-warehouse/blob/42820fe10e91cb6039bbf506dde447f68047b2d4/data/spokane/README.md">Source notes</a>
+</footer>
+<script>
+'use strict';
+// Ordered [revenue, admissions] from annual.csv, then published totals from reconciliation.csv.
+const data = {
+  "Community Events": [[319658, 77888], [307565, 62531], [292884, 73242], [400641, 85480], [457725, 99183]],
+  "Concerts": [[335254, 42524], [534947, 67486], [708422, 101375], [593101, 81041], [1102560, 125127]],
+  "Family Shows": [[483292, 76646], [391054, 70792], [401820, 77401], [465368, 76305], [819574, 115084]],
+  "Football": [[262255, 63497], [270077, 68396], [330642, 93691], [273082, 82139], [250081, 73049]],
+  "Hockey": [[991588, 285142], [1008877, 282294], [912477, 251770], [830978, 227293], [836059, 231135]],
+  "Other": [[8123, 1028], [31374, 3842], [18506, 3227], [9373, 906], [9813, 981]],
+  "Sports": [[476750, 92356], [204353, 45865], [204946, 58755], [586665, 100089], [271750, 54653]],
+  "All categories": [[2876920, 639081], [2748248, 601206], [2869696, 659461], [3159207, 653253], [3747562, 699212]]
+};
+const get = id => document.getElementById(id);
+const categories = get('category');
+const years = get('year');
+const metrics = [...document.querySelectorAll('.metrics button')];
+let metric = 0;
+for (const name of Object.keys(data)) categories.add(new Option(name));
+
+// Keep rates in integer cents so changes equal the difference of displayed rates.
+function measures([usd, count]) {
+  return [usd, count, Math.round(100 * usd / count)];
+}
+function format(n, index, signed = false) {
+  const sign = n < 0 ? '−' : signed && n ? '+' : '';
+  const value = Math.abs(n);
+  if (index === 2) return sign + '$' + (value / 100).toFixed(2);
+  return sign + (index === 0 ? '$' : '') + value.toLocaleString('en-US');
+}
+function node(tag, value, cls) {
+  const element = document.createElement(tag);
+  element.textContent = value;
+  if (cls) element.className = cls;
+  return element;
+}
+const bars = [];
+for (let i = 0; i < 5; i++) {
+  const year = String(2011 + i);
+  years.add(new Option(year));
+  const button = node('button','');
+  button.append(node('span','','v'), node('span','','bar'), node('span',year,'year'));
+  button.onclick = () => {
+    years.selectedIndex = i;
+    render();
+  };
+  bars.push(button);
+  get('plot').append(button);
+}
+function render() {
+  const name = categories.value;
+  const index = years.selectedIndex;
+  const year = Number(years.value);
+  const series = data[name].map(measures);
+  const current = series[index];
+  const previous = series[index - 1];
+  const value = row => format(row[metric],metric);
+  const delta = i => previous ? format(current[i] - previous[i], i, true) : '—';
+  const label = metrics[metric].textContent;
+  get('caption').textContent = name + ' · ' + label + (previous ? ' change' : '');
+  get('change').textContent = previous ? delta(metric) : value(current);
+  get('comparison').textContent = previous ?
+    year + ' · ' + value(current) + '  vs  ' + (year - 1) + ' · ' + value(previous) :
+    '2011 is the first year in this report.';
+  get('legend').hidden = !previous;
+  get('plot').setAttribute('aria-label', name + ' · ' + label + ' by year, bars start at zero');
+  const peak = Math.max(...series.map(row => row[metric]));
+  bars.forEach((bar,i) => {
+    const text = value(series[i]);
+    bar.setAttribute('aria-pressed', i === index);
+    bar.classList.toggle('prior', i === index - 1);
+    bar.setAttribute('aria-label', (2011 + i) + ' ' + label + ' ' + text);
+    bar.title = bar.getAttribute('aria-label');
+    bar.firstChild.textContent = text;
+    bar.children[1].style.height = 67 * series[i][metric] / peak + '%';
+  });
+  get('tableTitle').textContent = name + ' in ' + year;
+  get('previous').textContent = previous ? year - 1 : 'Prior';
+  get('current').textContent = year;
+  get('rows').replaceChildren();
+  metrics.forEach((button,i) => {
+    button.setAttribute('aria-pressed', metric === i);
+    const row = node('tr', '', metric === i ? 'active' : '');
+    row.append(node('th',button.textContent));
+    const values = [previous ? format(previous[i],i) : '—', format(current[i],i), delta(i)];
+    values.forEach((value,j) => {
+      const cell = node('td',value);
+      cell.dataset.label = document.querySelectorAll('thead th')[j + 1].textContent;
+      row.append(cell);
+    });
+    get('rows').append(row);
+  });
+  const total = data['All categories'][index][0];
+  const pct = (100 * current[0] / total).toFixed(2);
+  get('share').textContent = pct + '% of ' + format(total,0) + ' in venue revenue';
+  get('fill').style.width = pct + '%';
+  const sum = Object.keys(data).filter(key => key !== 'All categories')
+    .reduce((acc,key) => acc + data[key][index][0], 0);
+  const diff = sum - total;
+  get('audit').textContent = name === 'Concerts' && year === 2015 ?
+    'The 16 concert rows total $1,102,562. This comparison uses the published subtotal of $1,102,560, a $2 difference.' :
+    diff ? 'Category revenue adds up to ' + format(sum,0) + ', ' + format(Math.abs(diff),0) +
+      (diff > 0 ? ' above' : ' below') + ' the published total. The share uses that published total.' :
+      'Category revenue and admissions both add up to the published totals for ' + year + '.';
+}
+function reset() {
+  categories.value = 'Concerts';
+  years.value = '2015';
+  metric = 0;
+  render();
+}
+metrics.forEach((button,i) => button.onclick = () => {
+  metric = i;
+  render();
+});
+categories.onchange = years.onchange = render;
+get('reset').onclick = reset;
+reset();
+</script>
+</html>

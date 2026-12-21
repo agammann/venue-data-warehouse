@@ -4,6 +4,8 @@
 
 Explore five years of Spokane Arena attendance and revenue, or [reconcile your own ticketing, concessions and merchandise exports](#reconcile-your-own-transactions). The public reports use figures from the [Spokane Public Facilities District](https://www.spokanepfd.org/documents/2015yer.pdf#page=25). The transaction workflow runs separately on files you provide.
 
+**[Explore the arena figures](https://project-demos.alx21.chatgpt.site/venue-data-warehouse/)** · [Demo source](https://github.com/agammann/venue-data-warehouse/blob/main/docs/try-it.html)
+
 ## Read the reports
 
 Open a CSV on GitHub to browse or download it. No installation or account is required.
