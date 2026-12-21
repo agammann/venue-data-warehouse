@@ -25,6 +25,9 @@ def check_output(input_dir, output):
     if output is None:
         return
 
+    if not output.parent.is_dir() or output.is_dir():
+        raise ValueError("--output must name a file in an existing directory")
+
     # Check both the entry replaced by rename and the target of any final link.
     destination = output.resolve()
     paths = {Path(os.path.abspath(output)), output.parent.resolve() / output.name, destination}

@@ -139,6 +139,12 @@ class InputTest(ProjectTest):
                 else:
                     path.write_bytes(original)
 
+    def test_invalid_output_path_stops_before_build(self):
+        for path in (self.inputs, self.root / "missing" / "report.csv"):
+            with self.subTest(path=path):
+                self.assert_rejected(args=("--output", path))
+                self.assertFalse((self.root / "arena.duckdb").exists())
+
     def test_output_collision(self):
         self.assert_rejected(args=("--output", self.inputs / "loyalty.csv"))
         with chdir(self.root):
@@ -148,6 +154,7 @@ class InputTest(ProjectTest):
 
             reconcile.check_output(self.inputs, None)
             reconcile.check_output(self.inputs, Path("report.csv"))
+            Path("reports-backup").mkdir()
             reconcile.check_output(self.inputs, Path("reports-backup/report.csv"))
             for name in HEADERS:
                 reject(self.inputs / f"{name}.csv")
