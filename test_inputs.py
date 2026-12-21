@@ -84,6 +84,29 @@ class InputTest(ProjectTest):
         self.assertEqual(failed["sales_grain"], 1)
         self.assertEqual(failed["refunds"], 3)
 
+    def test_cumulative_refund_limit(self):
+        self.write_csv("events", [("001", "2025-02-01")])
+        sales = [
+            ("001", "ticketing", "a", "sale", 300, ""),
+            ("001", "ticketing", "b", "refund", 50, "a"),
+        ]
+        path = self.root / "report.csv"
+        self.write_csv("sales", [*sales, ("001", "ticketing", "c", "refund", 250, "a")])
+        run = self.run_reconcile("--output", path)
+        self.assertEqual(run.returncode, 0, run.stderr.decode())
+        self.assertEqual(run.stdout, b"")
+        previous = path.read_bytes()
+        self.assertEqual(previous.splitlines()[1:], [b"001,2025-02-01,0,0,0,0,,"])
+
+        self.write_csv("sales", [*sales, ("001", "ticketing", "c", "refund", 251, "a")])
+        run = self.run_reconcile("--output", path)
+        self.assertEqual(run.returncode, 1, run.stderr.decode())
+        self.assertEqual(run.stdout, b"")
+        self.assertIn(b"Failure in test refunds", run.stderr)
+        self.assertNotIn(b"Traceback", run.stderr)
+        self.assertNotIn(b"CalledProcessError", run.stderr)
+        self.assertEqual(path.read_bytes(), previous)
+
     def test_missing_required_files(self):
         for name in ("events.csv", "sales.csv"):
             with self.subTest(name=name):

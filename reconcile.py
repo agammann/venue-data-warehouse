@@ -127,11 +127,14 @@ def main():
             parser.error(str(exc))
         variables = {"input_dir": Path(folder).name, "headers": HEADERS,
                      "has_loyalty": has_loyalty}
-        subprocess.run(
-            ["dbt", "build", "--profiles-dir", ".", "--no-version-check",
-             "--vars", json.dumps(variables)],
-            check=True, stdout=sys.stderr,
-        )
+        try:
+            subprocess.run(
+                ["dbt", "build", "--profiles-dir", ".", "--no-version-check",
+                 "--vars", json.dumps(variables)],
+                check=True, stdout=sys.stderr,
+            )
+        except subprocess.CalledProcessError as exc:
+            raise SystemExit(exc.returncode) from None
     payload = report()
     if args.output:
         with TemporaryDirectory(dir=args.output.parent) as folder:
