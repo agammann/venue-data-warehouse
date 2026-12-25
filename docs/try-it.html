@@ -146,6 +146,14 @@ footer {padding:18px 0 30px; justify-content:start; flex-wrap:wrap; gap:10px 24p
       <p class="notes" id="audit"></p>
     </aside>
   </div>
+  <section class="source" aria-label="Fictional transaction reconciliation">
+    <div><div class="eyebrow">Hands-on sample · fictional concert F001</div><h2>Reconcile transactions</h2>
+    <p>Two sales: 7,000 ticketing cents and 2,500 merchandise cents. Enter a refund against the ticket and a new concessions transaction.</p>
+    <p><label>Ticket refund (cents) <input id="refund" type="number" min="0" max="7000" step="1" value="1000"></label></p>
+    <p><label>Concessions (cents) <input id="concessions" type="number" min="0" max="1000000" step="1" value="1500"></label></p>
+    <label><input id="duplicate" type="checkbox"> Add a conflicting ticket amount with the same transaction ID</label></div>
+    <div role="status" aria-live="polite"><h2 id="txnStatus"></h2><p id="txnResult"></p><p class="notes">This is a local illustrative model of the transaction rules, not the DuckDB warehouse or a real transaction.</p></div>
+  </section>
   <section class="source">
     <div><div class="eyebrow">Source</div>
       <p>Spokane Public Facilities District, 2015 Year End Report, page 44. This offline snapshot covers 35 category rows and five published totals. Sports excludes hockey and football.</p>
@@ -265,7 +273,24 @@ function render() {
       (diff > 0 ? ' above' : ' below') + ' the published total. The share uses that published total.' :
       'Category revenue and admissions both add up to the published totals for ' + year + '.';
 }
+function reconcileTransactions() {
+  const refund = get('refund'), concessions = get('concessions');
+  const valid = input => /^\d+$/.test(input.value) && input.checkValidity() && Number.isSafeInteger(Number(input.value));
+  const duplicate = get('duplicate').checked;
+  if (!valid(refund) || !valid(concessions) || duplicate) {
+    get('txnStatus').textContent = 'Rejected · no reconciliation';
+    get('txnResult').textContent = duplicate ? 'Conflicting records with the same event, channel and transaction ID fail the grain check. Exact duplicates can be deduplicated.' : 'Enter whole cents within the displayed limits; refunds cannot exceed the original sale.';
+    return;
+  }
+  const ticketing = 7000 - Number(refund.value), concession = Number(concessions.value);
+  const usd = cents => (cents / 100).toLocaleString('en-US',{style:'currency',currency:'USD'});
+  get('txnStatus').textContent = 'Reconciled · net ' + usd(ticketing+concession+2500);
+  get('txnResult').textContent = 'Ticketing ' + usd(ticketing) + ' · Concessions ' + usd(concession) + ' · Merchandise $25.00';
+}
+for (const id of ['refund','concessions','duplicate']) get(id).addEventListener('input',reconcileTransactions);
 function reset() {
+  get('refund').value='1000'; get('concessions').value='1500'; get('duplicate').checked=false;
+  reconcileTransactions();
   categories.value = 'Concerts';
   years.value = '2015';
   metric = 0;
