@@ -104,7 +104,7 @@ footer {padding:18px 0 30px; justify-content:start; flex-wrap:wrap; gap:10px 24p
 }
 @media(max-width:360px) {
   .hint {display:block}
-  .hint span {display:block}
+  .hint span:not([hidden]) {display:block}
   td {font-size:14px}
   h1 {font-size:32px}
 }
@@ -279,7 +279,10 @@ function reconcileTransactions() {
   const duplicate = get('duplicate').checked;
   if (!valid(refund) || !valid(concessions) || duplicate) {
     get('txnStatus').textContent = 'Rejected · no reconciliation';
-    get('txnResult').textContent = duplicate ? 'Conflicting records with the same event, channel and transaction ID fail the grain check. Exact duplicates can be deduplicated.' : 'Enter whole cents within the displayed limits; refunds cannot exceed the original sale.';
+    const range = input => `${input.min}–${Number(input.max).toLocaleString('en-US')}`;
+    get('txnResult').textContent = duplicate ?
+      'Conflicting records with the same event, channel and transaction ID fail the grain check. Exact duplicates can be deduplicated.' :
+      `Enter whole cents. Use ${range(refund)} for refunds and ${range(concessions)} for concessions.`;
     return;
   }
   const ticketing = 7000 - Number(refund.value), concession = Number(concessions.value);
